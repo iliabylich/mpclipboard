@@ -63,12 +63,12 @@ pub(crate) type BorrowedReadHalf<'s> =
 pub(crate) type BorrowedWriteHalf<'s> =
     externally_driven_async_rt::net::BorrowedWriteHalf<'s, 'static, FDS>;
 
-static STORAGE: LoopStorage = LoopStorage::new();
 static CREATED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) struct Runtime {
     event_loop: ManuallyDrop<EventLoop>,
     data: NonNull<Data>,
+    storage: NonNull<LoopStorage>,
 }
 
 impl Runtime {
@@ -78,41 +78,54 @@ impl Runtime {
         }
 
         let selector = Selector::new().map_err(RuntimeError::Selector)?;
+        let storage = NonNull::from(Box::leak(Box::new(LoopStorage::new())));
         let (data, selector, outbox, config, tls_config) = Data::new(selector, config, tls_config);
 
-        let result = EventLoop::new(&STORAGE, selector, |ctx| async move {
-            let connection = Connection::new(ctx, config, tls_config, outbox);
-
-            loop {
-                if let Err(event) = ctx.dispatch(LoopEvent::Connectivity(Connectivity::Connecting))
-                {
-                    log::warn!("events queue is full, dropping {event:?}");
-                }
-
-                let Err(err) = connection.run().await;
-                log::error!("{err}");
-
-                if let Err(event) =
-                    ctx.dispatch(LoopEvent::Connectivity(Connectivity::Disconnected))
-                {
-                    log::warn!("events queue is full, dropping {event:?}");
-                }
-                ctx.sleep(FREEZE_TIME)
-                    .await
-                    .unwrap_or_else(|err| unreachable!("too many timers: {err:?}"));
-            }
+        // SAFETY: `storage` is a leaked heap allocation, freed only after the event loop (the only
+        // holder of this reference) is dropped.
+        let result = EventLoop::new(unsafe { storage.as_ref() }, selector, |ctx| {
+            Self::main(ctx, config, tls_config, outbox)
         });
 
         match result {
             Ok(event_loop) => Ok(Self {
                 event_loop: ManuallyDrop::new(event_loop),
                 data,
+                storage,
             }),
             Err(err) => {
-                // SAFETY: the event loop that borrowed `data` is already gone.
-                drop(unsafe { Box::from_raw(data.as_ptr()) });
+                // SAFETY: the event loop that borrowed `data` and `storage` is already gone.
+                unsafe {
+                    drop(Box::from_raw(data.as_ptr()));
+                    drop(Box::from_raw(storage.as_ptr()));
+                }
                 Err(RuntimeError::Start(err))
             }
+        }
+    }
+
+    async fn main(
+        ctx: Context<'static>,
+        config: &'static Config,
+        tls_config: &'static Arc<ClientConfig>,
+        outbox: &'static Outbox,
+    ) {
+        let connection = Connection::new(ctx, config, tls_config, outbox);
+
+        loop {
+            if let Err(event) = ctx.dispatch(LoopEvent::Connectivity(Connectivity::Connecting)) {
+                log::warn!("events queue is full, dropping {event:?}");
+            }
+
+            let Err(err) = connection.run().await;
+            log::error!("{err}");
+
+            if let Err(event) = ctx.dispatch(LoopEvent::Connectivity(Connectivity::Disconnected)) {
+                log::warn!("events queue is full, dropping {event:?}");
+            }
+            ctx.sleep(FREEZE_TIME)
+                .await
+                .unwrap_or_else(|err| unreachable!("too many timers: {err:?}"));
         }
     }
 
@@ -139,11 +152,12 @@ impl Runtime {
 
 impl Drop for Runtime {
     fn drop(&mut self) {
-        // SAFETY: the event loop is dropped exactly once, before the `data` it borrows,
-        // which are freed exactly once.
+        // SAFETY: the event loop is dropped exactly once, before the `data` and `storage` it
+        // borrows, which are freed exactly once.
         unsafe {
             ManuallyDrop::drop(&mut self.event_loop);
             drop(Box::from_raw(self.data.as_ptr()));
+            drop(Box::from_raw(self.storage.as_ptr()));
         }
     }
 }
