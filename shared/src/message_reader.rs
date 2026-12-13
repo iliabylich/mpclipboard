@@ -1,5 +1,5 @@
 use crate::{Message, MessageDecodeError};
-use externally_driven_async_rt::io::{AsyncRead, FrameReader, FrameReaderError};
+use externally_driven_async_rt::io::{AsyncRead, FrameReader, ReadError};
 
 pub struct MessageReader<R> {
     frames: FrameReader<R, { Message::BYTESIZE }>,
@@ -13,7 +13,7 @@ impl<R: AsyncRead> MessageReader<R> {
     }
 
     pub async fn read(&mut self) -> Result<Option<Message>, MessageReaderError<R::Error>> {
-        let Some(frame) = self.frames.read_exact().await? else {
+        let Some(frame) = self.frames.read_frame().await? else {
             return Ok(None);
         };
         let message = Message::decode(&frame)?;
@@ -29,12 +29,12 @@ impl<R> MessageReader<R> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageReaderError<E> {
-    Frame(FrameReaderError<E>),
+    Frame(ReadError<E>),
     Decode(MessageDecodeError),
 }
 
-impl<E> From<FrameReaderError<E>> for MessageReaderError<E> {
-    fn from(err: FrameReaderError<E>) -> Self {
+impl<E> From<ReadError<E>> for MessageReaderError<E> {
+    fn from(err: ReadError<E>) -> Self {
         Self::Frame(err)
     }
 }

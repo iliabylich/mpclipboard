@@ -4,9 +4,8 @@ use crate::{
     upgrade::{ParseError, UpgradeWriterError},
 };
 use core::net::AddrParseError;
-use externally_driven_async_rt::{EventLoopError, io::FrameWriterError, net::NetError};
+use externally_driven_async_rt::{EventLoopError, io::WriteError, net::NetError};
 use mpclipboard_shared::{FixedStrError, ID, LoggerError, MessageReaderError, env::EnvVarError};
-use rustix::io::Errno;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ServerError {
@@ -16,9 +15,11 @@ pub enum ServerError {
     InvalidBindAddress(AddrParseError),
     MissingToken,
     InvalidToken(FixedStrError),
-    Selector(Errno),
     EventLoopStart(EventLoopError),
-    Poll(Errno),
+    Bind {
+        address: &'static str,
+        err: NetError,
+    },
     EventLoop(EventLoopError),
 }
 
@@ -31,9 +32,8 @@ impl core::fmt::Display for ServerError {
             Self::InvalidBindAddress(err) => write!(f, "malformed {BIND_ADDRESS:?}: {err}"),
             Self::MissingToken => write!(f, "{TOKEN:?} is missing"),
             Self::InvalidToken(err) => write!(f, "{TOKEN:?} is malformed: {err}"),
-            Self::Selector(err) => write!(f, "failed to create a selector: {err}"),
             Self::EventLoopStart(err) => write!(f, "failed to start the event loop: {err}"),
-            Self::Poll(err) => write!(f, "poll() failed: {err}"),
+            Self::Bind { address, err } => write!(f, "failed to bind {address}: {err}"),
             Self::EventLoop(err) => write!(f, "{err}"),
         }
     }
@@ -57,7 +57,7 @@ pub(crate) enum ClientError {
     },
     Write {
         id: ID,
-        err: FrameWriterError<NetError>,
+        err: WriteError<NetError>,
     },
 }
 

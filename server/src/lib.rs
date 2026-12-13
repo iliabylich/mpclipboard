@@ -16,46 +16,25 @@ pub use mpclipboard_shared::Stderr;
 
 use acceptor::Acceptor;
 use constants::{EVENTS, FDS, ROOT_TASK_SIZE, TASK_SIZE, TASKS, TIMERS};
-use externally_driven_async_rt::Selector;
+use core::mem::MaybeUninit;
+use externally_driven_async_rt::LoopStorageConfig;
 use mpclipboard_shared::Logger;
-use rustix::{
-    event::{PollFd, PollFlags, poll},
-    io::Errno,
-};
 
-type Context<'a> = externally_driven_async_rt::Context<
-    'a,
-    !,
-    EVENTS,
-    TASKS,
-    TASK_SIZE,
-    ROOT_TASK_SIZE,
-    TIMERS,
-    FDS,
->;
-type EventLoop<'a> = externally_driven_async_rt::EventLoop<
-    'a,
-    !,
-    EVENTS,
-    TASKS,
-    TASK_SIZE,
-    ROOT_TASK_SIZE,
-    TIMERS,
-    FDS,
->;
-type LoopStorage = externally_driven_async_rt::LoopStorage<
-    !,
-    EVENTS,
-    TASKS,
-    TASK_SIZE,
-    ROOT_TASK_SIZE,
-    TIMERS,
-    FDS,
->;
-type TcpListener<'a> = externally_driven_async_rt::net::TcpListener<'a, FDS>;
-type TcpStream<'a> = externally_driven_async_rt::net::TcpStream<'a, FDS>;
-type BorrowedReadHalf<'s, 'a> = externally_driven_async_rt::net::BorrowedReadHalf<'s, 'a, FDS>;
-type BorrowedWriteHalf<'s, 'a> = externally_driven_async_rt::net::BorrowedWriteHalf<'s, 'a, FDS>;
+type Context<'a> = externally_driven_async_rt::Context<'a, !, TASK_SIZE>;
+type EventLoop<'a> =
+    externally_driven_async_rt::EventLoop<'a, !, TASK_SIZE, ROOT_TASK_SIZE, Result<!, ServerError>>;
+type LoopStorage<'a> = externally_driven_async_rt::LoopStorage<'a, !, TASK_SIZE, ROOT_TASK_SIZE>;
+type TcpListener<'a> = externally_driven_async_rt::net::TcpListener<'a>;
+type TcpStream<'a> = externally_driven_async_rt::net::TcpStream<'a>;
+type BorrowedReadHalf<'s, 'a> = externally_driven_async_rt::net::BorrowedReadHalf<'s, 'a>;
+type BorrowedWriteHalf<'s, 'a> = externally_driven_async_rt::net::BorrowedWriteHalf<'s, 'a>;
+
+const STORAGE_CONFIG: LoopStorageConfig = LoopStorageConfig {
+    events: EVENTS,
+    tasks: TASKS,
+    timers: TIMERS,
+    fds: FDS,
+};
 
 pub fn run() -> Result<!, ServerError> {
     Logger::init().map_err(ServerError::Logger)?;
@@ -64,24 +43,15 @@ pub fn run() -> Result<!, ServerError> {
 
     let mut acceptor = Acceptor::new(address, raw_address, token);
 
-    let storage = LoopStorage::new();
-    // SAFETY: `storage` outlives `event_loop`, which is dropped explicitly below, and only the
-    // event loop's tasks call `wake()`, so no waker is woken after `storage` is gone.
-    let storage = unsafe { core::mem::transmute::<&LoopStorage, &'static LoopStorage>(&storage) };
-
-    let mut selector = Selector::new().map_err(ServerError::Selector)?;
-    let mut event_loop = EventLoop::new(storage, &mut selector, |ctx| acceptor.run(ctx))
+    let mut blob = [MaybeUninit::uninit(); LoopStorage::required_size(STORAGE_CONFIG)];
+    let mut storage = LoopStorage::new(STORAGE_CONFIG, &mut blob)
+        .unwrap_or_else(|err| unreachable!("blob is sized by required_size: {err}"));
+    // SAFETY: `event_loop` is dropped explicitly below, before `storage`, and only the event
+    // loop's tasks hold wakers, so every waker is gone before `storage` is.
+    let mut event_loop = unsafe { EventLoop::new(&mut storage, |ctx| acceptor.run(ctx)) }
         .map_err(ServerError::EventLoopStart)?;
 
-    let err = loop {
-        match poll(&mut [PollFd::new(&event_loop, PollFlags::IN)], None) {
-            Ok(_) | Err(Errno::INTR) => {}
-            Err(err) => break ServerError::Poll(err),
-        }
-        if let Err(err) = event_loop.drain_events_without_blocking() {
-            break ServerError::EventLoop(err);
-        }
-    };
+    let output = event_loop.spin();
     drop(event_loop);
-    Err(err)
+    output.map_err(ServerError::EventLoop)?
 }

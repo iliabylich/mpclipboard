@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-externally-driven-async-rt = { version = "0.5.1" }
+externally-driven-async-rt = { version = "0.7.0" }
 mpclipboard-shared = { path = "../shared" }
 rustls = { version = "0.23", default-features = false, features = [
     "ring",

@@ -6,7 +6,7 @@ pub(crate) use reader::UpgradeReader;
 pub(crate) use writer::{UpgradeWriter, UpgradeWriterError};
 
 use crate::{constants::UPGRADE_RESPONSE_BUFFER_SIZE, tls_stream::TlsError};
-use externally_driven_async_rt::io::ReadExactError;
+use externally_driven_async_rt::io::ReadError;
 use mpclipboard_shared::UPGRADE_PROTOCOL;
 
 #[derive(Debug, thiserror::Error)]
@@ -16,7 +16,7 @@ pub(crate) enum UpgradeError {
     #[error("failed to write HTTP request: {0}")]
     Write(#[from] UpgradeWriterError),
     #[error("failed to read HTTP response: {0}")]
-    Read(#[from] ReadExactError<TlsError>),
+    Read(#[from] ReadError<TlsError>),
     #[error("malformed HTTP response: {0}")]
     InvalidHttpResponse(httparse::Error),
     #[error("HTTP response exceeds {UPGRADE_RESPONSE_BUFFER_SIZE} bytes")]

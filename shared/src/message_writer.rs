@@ -1,5 +1,5 @@
 use crate::Message;
-use externally_driven_async_rt::io::{AsyncWrite, FrameWriter, FrameWriterError};
+use externally_driven_async_rt::io::{AsyncWrite, FrameWriter, WriteError};
 
 pub struct MessageWriter<W> {
     frames: FrameWriter<W, { Message::BYTESIZE }>,
@@ -18,9 +18,9 @@ impl<W: AsyncWrite> MessageWriter<W> {
         self.next = Some(message);
     }
 
-    pub async fn run(&mut self) -> Result<!, FrameWriterError<W::Error>> {
+    pub async fn run(&mut self) -> Result<!, WriteError<W::Error>> {
         if let Some(message) = self.next {
-            self.frames.write_all(&message.encode()).await?;
+            self.frames.write_frame(&message.encode()).await?;
             self.next = None;
         }
         self.frames.flush().await?;

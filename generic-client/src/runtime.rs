@@ -2,17 +2,18 @@ use crate::{
     Connectivity,
     config::Config,
     connection::Connection,
-    constants::{EVENTS, FDS, FREEZE_TIME, ROOT_TASK_SIZE, TASK_SIZE, TASKS, TIMERS},
+    constants::{FREEZE_TIME, ROOT_TASK_SIZE, STORAGE_CONFIG, TASK_SIZE},
     loop_state::{LoopEvent, LoopState},
     outbox::Outbox,
 };
 use alloc::{boxed::Box, sync::Arc};
 use core::{
-    mem::ManuallyDrop,
+    mem::{ManuallyDrop, MaybeUninit},
     ptr::NonNull,
     sync::atomic::{AtomicBool, Ordering},
+    task::Poll,
 };
-use externally_driven_async_rt::{EventLoopError, Selector};
+use externally_driven_async_rt::EventLoopError;
 use mpclipboard_shared::Message;
 use rustix::{
     fd::{AsFd, BorrowedFd},
@@ -21,47 +22,23 @@ use rustix::{
 use rustls::ClientConfig;
 
 /// cbindgen:ignore
-pub(crate) type Context<'a> = externally_driven_async_rt::Context<
-    'a,
-    LoopEvent,
-    EVENTS,
-    TASKS,
-    TASK_SIZE,
-    ROOT_TASK_SIZE,
-    TIMERS,
-    FDS,
->;
+pub(crate) type Context<'a> = externally_driven_async_rt::Context<'a, LoopEvent, TASK_SIZE>;
 /// cbindgen:ignore
-type EventLoop = externally_driven_async_rt::EventLoop<
-    'static,
-    LoopEvent,
-    EVENTS,
-    TASKS,
-    TASK_SIZE,
-    ROOT_TASK_SIZE,
-    TIMERS,
-    FDS,
->;
+type EventLoop =
+    externally_driven_async_rt::EventLoop<'static, LoopEvent, TASK_SIZE, ROOT_TASK_SIZE, !>;
 /// cbindgen:ignore
-type LoopStorage = externally_driven_async_rt::LoopStorage<
-    LoopEvent,
-    EVENTS,
-    TASKS,
-    TASK_SIZE,
-    ROOT_TASK_SIZE,
-    TIMERS,
-    FDS,
->;
+type LoopStorage =
+    externally_driven_async_rt::LoopStorage<'static, LoopEvent, TASK_SIZE, ROOT_TASK_SIZE>;
 /// cbindgen:ignore
-pub(crate) type TcpStream = externally_driven_async_rt::net::TcpStream<'static, FDS>;
+pub(crate) type TcpStream = externally_driven_async_rt::net::TcpStream<'static>;
 /// cbindgen:ignore
-pub(crate) type UdpSocket = externally_driven_async_rt::net::UdpSocket<'static, FDS>;
+pub(crate) type UdpSocket = externally_driven_async_rt::net::UdpSocket<'static>;
 /// cbindgen:ignore
 pub(crate) type BorrowedReadHalf<'s> =
-    externally_driven_async_rt::net::BorrowedReadHalf<'s, 'static, FDS>;
+    externally_driven_async_rt::net::BorrowedReadHalf<'s, 'static>;
 /// cbindgen:ignore
 pub(crate) type BorrowedWriteHalf<'s> =
-    externally_driven_async_rt::net::BorrowedWriteHalf<'s, 'static, FDS>;
+    externally_driven_async_rt::net::BorrowedWriteHalf<'s, 'static>;
 
 static CREATED: AtomicBool = AtomicBool::new(false);
 
@@ -69,6 +46,7 @@ pub(crate) struct Runtime {
     event_loop: ManuallyDrop<EventLoop>,
     data: NonNull<Data>,
     storage: NonNull<LoopStorage>,
+    blob: NonNull<[MaybeUninit<u8>]>,
 }
 
 impl Runtime {
@@ -77,27 +55,39 @@ impl Runtime {
             return Err(RuntimeError::AlreadyCreated);
         }
 
-        let selector = Selector::new().map_err(RuntimeError::Selector)?;
-        let storage = NonNull::from(Box::leak(Box::new(LoopStorage::new())));
-        let (data, selector, outbox, config, tls_config) = Data::new(selector, config, tls_config);
+        let blob = NonNull::from(Box::leak(Box::new_uninit_slice(
+            LoopStorage::required_size(STORAGE_CONFIG),
+        )));
+        // SAFETY: `blob` is a leaked heap allocation, freed only after the storage (the only
+        // holder of this reference) is dropped.
+        let storage = LoopStorage::new(STORAGE_CONFIG, unsafe { &mut *blob.as_ptr() })
+            .unwrap_or_else(|err| unreachable!("blob is sized by required_size: {err}"));
+        let storage = NonNull::from(Box::leak(Box::new(storage)));
+        let (data, outbox, config, tls_config) = Data::new(config, tls_config);
 
         // SAFETY: `storage` is a leaked heap allocation, freed only after the event loop (the only
-        // holder of this reference) is dropped.
-        let result = EventLoop::new(unsafe { storage.as_ref() }, selector, |ctx| {
-            Self::main(ctx, config, tls_config, outbox)
-        });
+        // holder of this reference) is dropped, which also drops every waker it handed out.
+        // The event loop is never leaked: `Runtime` drops it either here or in `Drop`.
+        let result = unsafe {
+            EventLoop::new(&mut *storage.as_ptr(), |ctx| {
+                Self::main(ctx, config, tls_config, outbox)
+            })
+        };
 
         match result {
             Ok(event_loop) => Ok(Self {
                 event_loop: ManuallyDrop::new(event_loop),
                 data,
                 storage,
+                blob,
             }),
             Err(err) => {
-                // SAFETY: the event loop that borrowed `data` and `storage` is already gone.
+                // SAFETY: the event loop that borrowed `data` and `storage` is already gone, and
+                // `storage` that borrowed `blob` is freed before it.
                 unsafe {
                     drop(Box::from_raw(data.as_ptr()));
                     drop(Box::from_raw(storage.as_ptr()));
+                    drop(Box::from_raw(blob.as_ptr()));
                 }
                 Err(RuntimeError::Start(err))
             }
@@ -109,7 +99,7 @@ impl Runtime {
         config: &'static Config,
         tls_config: &'static Arc<ClientConfig>,
         outbox: &'static Outbox,
-    ) {
+    ) -> ! {
         let connection = Connection::new(ctx, config, tls_config, outbox);
 
         loop {
@@ -132,7 +122,8 @@ impl Runtime {
     pub(crate) fn drain(
         &mut self,
     ) -> Result<(Option<Connectivity>, Option<Message>), RuntimeError> {
-        self.event_loop
+        let Poll::Pending = self
+            .event_loop
             .drain_events_without_blocking()
             .map_err(RuntimeError::Drain)?;
         let mut state = LoopState::new();
@@ -153,11 +144,13 @@ impl Runtime {
 impl Drop for Runtime {
     fn drop(&mut self) {
         // SAFETY: the event loop is dropped exactly once, before the `data` and `storage` it
-        // borrows, which are freed exactly once.
+        // borrows, which are freed exactly once, and `storage` is freed before the `blob` it
+        // borrows.
         unsafe {
             ManuallyDrop::drop(&mut self.event_loop);
             drop(Box::from_raw(self.data.as_ptr()));
             drop(Box::from_raw(self.storage.as_ptr()));
+            drop(Box::from_raw(self.blob.as_ptr()));
         }
     }
 }
@@ -169,7 +162,6 @@ impl AsFd for Runtime {
 }
 
 struct Data {
-    selector: Selector,
     outbox: Outbox,
     config: Config,
     tls_config: Arc<ClientConfig>,
@@ -177,18 +169,15 @@ struct Data {
 
 impl Data {
     fn new(
-        selector: Selector,
         config: Config,
         tls_config: Arc<ClientConfig>,
     ) -> (
         NonNull<Self>,
-        &'static mut Selector,
         &'static Outbox,
         &'static Config,
         &'static Arc<ClientConfig>,
     ) {
         let data = NonNull::from(Box::leak(Box::new(Self {
-            selector,
             outbox: Outbox::default(),
             config,
             tls_config,
@@ -200,13 +189,7 @@ impl Data {
         // `Runtime` never creates a reference to the whole `Data`.
         unsafe {
             let ptr = data.as_ptr();
-            (
-                data,
-                &mut (*ptr).selector,
-                &(*ptr).outbox,
-                &(*ptr).config,
-                &(*ptr).tls_config,
-            )
+            (data, &(*ptr).outbox, &(*ptr).config, &(*ptr).tls_config)
         }
     }
 }
@@ -215,8 +198,6 @@ impl Data {
 pub enum RuntimeError {
     #[error("MPClipboard can be created only once per process")]
     AlreadyCreated,
-    #[error("failed to create selector: {0}")]
-    Selector(Errno),
     #[error("failed to start event loop: {0}")]
     Start(EventLoopError),
     #[error("failed to drain event loop: {0}")]

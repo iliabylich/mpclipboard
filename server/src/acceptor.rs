@@ -4,7 +4,7 @@ use crate::{
     Context, TcpListener, TcpStream,
     client::Client,
     constants::UPGRADE_TIMEOUT_IN_SECS,
-    errors::ClientError,
+    errors::{ClientError, ServerError},
     pubsub::{PubSub, PubSubHandle},
     upgrade::{UpgradeReader, UpgradeWriter},
 };
@@ -28,7 +28,7 @@ impl Acceptor {
         }
     }
 
-    pub(crate) async fn run<'a>(&'a mut self, ctx: Context<'a>) {
+    pub(crate) async fn run<'a>(&'a mut self, ctx: Context<'a>) -> Result<!, ServerError> {
         let Self {
             address,
             raw_address,
@@ -39,13 +39,10 @@ impl Acceptor {
         let pubsub: &'a PubSub = pubsub;
 
         log::info!("Trying to bind on {raw_address}");
-        let mut listener = match TcpListener::bind(&ctx, *address) {
-            Ok(listener) => listener,
-            Err(err) => {
-                log::error!("failed to bind {raw_address}: {err}");
-                return;
-            }
-        };
+        let mut listener = TcpListener::bind(&ctx, *address).map_err(|err| ServerError::Bind {
+            address: raw_address,
+            err,
+        })?;
         log::info!("listening on {raw_address}");
 
         loop {
@@ -62,7 +59,7 @@ impl Acceptor {
             let Some(pubsub) = pubsub.subscribe() else {
                 unreachable!("every reserved task has a free pubsub slot");
             };
-            drop(task.spawn(async move {
+            drop(task.spawn(async move |ctx| {
                 if let Err(err) = serve(&ctx, stream, token, pubsub).await {
                     log::error!("{err}");
                 }

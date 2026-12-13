@@ -11,9 +11,7 @@ use crate::{
 };
 use alloc::sync::Arc;
 use core::net::{Ipv4Addr, SocketAddr};
-use externally_driven_async_rt::{
-    Either3, MaybeTimedOut, io::FrameWriterError, net::NetError, select3,
-};
+use externally_driven_async_rt::{Either3, MaybeTimedOut, io::WriteError, net::NetError, select3};
 use mpclipboard_shared::{MessageReader, MessageReaderError, MessageWriter};
 use rustix::io::Errno;
 use rustls::ClientConfig;
@@ -188,7 +186,7 @@ pub(crate) enum ConnectionError {
     #[error("failed to read a message: {0}")]
     Read(#[from] MessageReaderError<TlsError>),
     #[error("failed to write a message: {0}")]
-    Write(#[from] FrameWriterError<TlsError>),
+    Write(#[from] WriteError<TlsError>),
     #[error("stuck in DNS resolution for {}s", FREEZE_TIME.as_secs())]
     DnsStuck,
     #[error("stuck in TCP connect for {}s", FREEZE_TIME.as_secs())]

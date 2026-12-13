@@ -2,6 +2,7 @@ use core::{
     net::{Ipv4Addr, SocketAddrV4},
     time::Duration,
 };
+use externally_driven_async_rt::LoopStorageConfig;
 
 pub(crate) const EVENTS: usize = 20;
 pub(crate) const TASKS: usize = 1;
@@ -9,6 +10,12 @@ pub(crate) const TASK_SIZE: usize = 0;
 pub(crate) const ROOT_TASK_SIZE: usize = 114024;
 pub(crate) const TIMERS: usize = 1;
 pub(crate) const FDS: usize = 1;
+pub(crate) const STORAGE_CONFIG: LoopStorageConfig = LoopStorageConfig {
+    events: EVENTS,
+    tasks: TASKS,
+    timers: TIMERS,
+    fds: FDS,
+};
 
 pub(crate) const MAX_CONFIG_SIZE: usize = 1024;
 

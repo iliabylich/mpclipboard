@@ -2,8 +2,8 @@ pub(crate) const MAX_CLIENTS: usize = 10;
 
 pub(crate) const EVENTS: usize = 1;
 pub(crate) const TASKS: usize = MAX_CLIENTS;
-pub(crate) const TASK_SIZE: usize = 7896;
-pub(crate) const ROOT_TASK_SIZE: usize = 480;
+pub(crate) const TASK_SIZE: usize = 3232;
+pub(crate) const ROOT_TASK_SIZE: usize = 408;
 pub(crate) const TIMERS: usize = MAX_CLIENTS;
 pub(crate) const FDS: usize = MAX_CLIENTS + 1;
 
