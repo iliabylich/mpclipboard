@@ -10,7 +10,6 @@ use alloc::{boxed::Box, sync::Arc};
 use core::{
     mem::{ManuallyDrop, MaybeUninit},
     ptr::NonNull,
-    sync::atomic::{AtomicBool, Ordering},
     task::Poll,
 };
 use externally_driven_async_rt::EventLoopError;
@@ -40,8 +39,6 @@ pub(crate) type BorrowedReadHalf<'s> =
 pub(crate) type BorrowedWriteHalf<'s> =
     externally_driven_async_rt::net::BorrowedWriteHalf<'s, 'static>;
 
-static CREATED: AtomicBool = AtomicBool::new(false);
-
 pub(crate) struct Runtime {
     event_loop: ManuallyDrop<EventLoop>,
     data: NonNull<Data>,
@@ -51,10 +48,6 @@ pub(crate) struct Runtime {
 
 impl Runtime {
     pub(crate) fn new(config: Config, tls_config: Arc<ClientConfig>) -> Result<Self, RuntimeError> {
-        if CREATED.swap(true, Ordering::Relaxed) {
-            return Err(RuntimeError::AlreadyCreated);
-        }
-
         let blob = NonNull::from(Box::leak(Box::new_uninit_slice(
             LoopStorage::required_size(STORAGE_CONFIG),
         )));
@@ -196,8 +189,6 @@ impl Data {
 
 #[derive(Debug, thiserror::Error)]
 pub enum RuntimeError {
-    #[error("MPClipboard can be created only once per process")]
-    AlreadyCreated,
     #[error("failed to start event loop: {0}")]
     Start(EventLoopError),
     #[error("failed to drain event loop: {0}")]
