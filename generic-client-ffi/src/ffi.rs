@@ -1,4 +1,3 @@
-use alloc::boxed::Box;
 use core::{ffi::c_char, str::Utf8Error};
 use mpclipboard_generic_client::{Connectivity, MPClipboard};
 use rustix::fd::{AsFd, AsRawFd};

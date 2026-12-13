@@ -1,14 +1,14 @@
-use alloc::{sync::Arc, vec};
 use core::time::Duration;
 use rustix::time::{ClockId, clock_gettime};
 use rustls::{ClientConfig, RootCertStore, pki_types::UnixTime, time_provider::TimeProvider};
+use std::sync::Arc;
 
 pub(crate) fn tls_config() -> Result<Arc<ClientConfig>, rustls::Error> {
     let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     #[cfg(debug_assertions)]
     let roots = with_dev_root_cert(roots);
 
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut config = ClientConfig::builder_with_details(provider, Arc::new(RealtimeClock))
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_root_certificates(roots)

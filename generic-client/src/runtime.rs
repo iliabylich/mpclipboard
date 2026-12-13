@@ -6,7 +6,6 @@ use crate::{
     loop_state::{LoopEvent, LoopState},
     outbox::Outbox,
 };
-use alloc::{boxed::Box, sync::Arc};
 use core::{
     mem::{ManuallyDrop, MaybeUninit},
     ptr::NonNull,
@@ -19,6 +18,7 @@ use rustix::{
     io::Errno,
 };
 use rustls::ClientConfig;
+use std::sync::Arc;
 
 /// cbindgen:ignore
 pub(crate) type Context<'a> = externally_driven_async_rt::Context<'a, LoopEvent, TASK_SIZE>;

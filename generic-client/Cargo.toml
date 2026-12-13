@@ -7,8 +7,9 @@ edition = "2024"
 externally-driven-async-rt = { version = "0.7.0" }
 mpclipboard-shared = { path = "../shared" }
 rustls = { version = "0.23", default-features = false, features = [
-    "ring",
+    "aws_lc_rs",
     "logging",
+    "std",
 ] }
 webpki-roots = "1"
 rustix = { version = "1", default-features = false, features = ["fs", "time"] }
