@@ -8,8 +8,7 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 defaults:
   run:
@@ -17,12 +16,14 @@ defaults:
 
 env:
   MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+  VERSION: ${{ inputs.version }}
 
 jobs:
   validate:
     runs-on: ubuntu-latest
-    env:
-      VERSION: ${{ inputs.version }}
+    timeout-minutes: 1
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - uses: iliabylich/validate-release-version@v1
@@ -32,6 +33,9 @@ jobs:
   build-server:
     needs: validate
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
     steps:
       - run: sudo apt update && sudo apt install musl musl-dev
       - uses: actions/checkout@v7
@@ -40,7 +44,7 @@ jobs:
       - uses: jdx/mise-action@v5
         with:
           working_directory: ./server
-      - run: mise //server:release:deb --version "${{ inputs.version }}" --out "$PWD/mpclipboard-server_${{ inputs.version }}_amd64.deb"
+      - run: mise //server:release:deb --version "$VERSION" --out "$PWD/mpclipboard-server_${VERSION}_amd64.deb"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v7
@@ -51,13 +55,16 @@ jobs:
   build-linux-client:
     needs: validate
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: jdx/mise-action@v5
         with:
           working_directory: ./linux
-      - run: mise //linux:release:deb --version "${{ inputs.version }}" --out "$PWD/mpclipboard-client_${{ inputs.version }}_amd64.deb"
+      - run: mise //linux:release:deb --version "$VERSION" --out "$PWD/mpclipboard-client_${VERSION}_amd64.deb"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v7
@@ -68,15 +75,18 @@ jobs:
   build-macos-client:
     needs: validate
     runs-on: macos-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
     steps:
-      - run: ls -l /Applications | grep Xcode
+      - run: ls -ld /Applications/Xcode*
       - run: sudo xcode-select -switch /Applications/Xcode_26.3.app/Contents/Developer
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: jdx/mise-action@v5
         with:
           working_directory: ./macos
-      - run: mise //macos:release:dmg --version "${{ inputs.version }}" --out "$PWD/mpclipboard_${{ inputs.version }}_arm64.dmg"
+      - run: mise //macos:release:dmg --version "$VERSION" --out "$PWD/mpclipboard_${VERSION}_arm64.dmg"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v7
@@ -87,6 +97,9 @@ jobs:
   build-android-client:
     needs: validate
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -95,8 +108,8 @@ jobs:
           working_directory: ./android
       - run: |
           mise //android:release \
-            --debug-out "$PWD/mpclipboard_${{ inputs.version }}_arm64_debug.aar" \
-            --release-out "$PWD/mpclipboard_${{ inputs.version }}_arm64.aar"
+            --debug-out "$PWD/mpclipboard_${VERSION}_arm64_debug.aar" \
+            --release-out "$PWD/mpclipboard_${VERSION}_arm64.aar"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v7
@@ -113,6 +126,9 @@ jobs:
       - build-macos-client
       - build-android-client
     runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      contents: write
     env:
       DEB_DEPLOY_URL: ${{ secrets.DEB_DEPLOY_URL }}
       DEB_DEPLOY_TOKEN: ${{ secrets.DEB_DEPLOY_TOKEN }}
@@ -126,13 +142,12 @@ jobs:
 
       - run: ls -l
 
-      - uses: ncipollo/release-action@v1
-        with:
-          artifacts: "*.deb,*.dmg,*.aar"
-          tag: v${{ inputs.version }}
+      - run: gh release create "v$VERSION" --notes "" -- *.deb *.dmg *.aar
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-      - run: ./.github/scripts/deploy-deb.sh mpclipboard-server_${{ inputs.version }}_amd64.deb
-      - run: ./.github/scripts/deploy-deb.sh mpclipboard-client_${{ inputs.version }}_amd64.deb
+      - run: ./.github/scripts/deploy-deb.sh "mpclipboard-server_${VERSION}_amd64.deb"
+      - run: ./.github/scripts/deploy-deb.sh "mpclipboard-client_${VERSION}_amd64.deb"
 
       - env:
           GH_TOKEN: ${{ secrets.HOMEBREW_DEPLOY_GH_TOKEN }}
@@ -141,4 +156,4 @@ jobs:
             update.yml \
             --repo iliabylich/homebrew-mpclipboard \
             --ref master \
-            -f version="${{ inputs.version }}"
+            -f version="$VERSION"

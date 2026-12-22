@@ -6,5 +6,13 @@ usage = 'flag "--version <version>" required=#true help="Release version in MAJO
 run = 'gh workflow run release --ref master -f version="{{usage.version}}"'
 
 [tasks.outdated]
-tools = { "github:luxass/actioneer" = "latest" }
-run = "actioneer --dry-run --pin tag --exclude dtolnay/rust-toolchain workflows"
+tools = { "arbitre" = "latest" }
+run = "arbitre update --check"
+
+[tasks.update]
+tools = { "arbitre" = "latest" }
+run = "arbitre update --apply"
+
+[tasks.lint]
+tools = { "arbitre" = "latest" }
+run = "arbitre -i unpinned-uses"

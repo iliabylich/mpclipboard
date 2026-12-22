@@ -45,4 +45,4 @@ run = [
 ]
 
 [tasks.update]
-run = "mise run --jobs 1 '//...:cargo:update'"
+run = ["mise run --jobs 1 '//...:cargo:update'", { task = "//.github:update" }]
