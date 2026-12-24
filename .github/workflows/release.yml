@@ -129,9 +129,7 @@ jobs:
     timeout-minutes: 7
     permissions:
       contents: write
-    env:
-      DEB_DEPLOY_URL: ${{ secrets.DEB_DEPLOY_URL }}
-      DEB_DEPLOY_TOKEN: ${{ secrets.DEB_DEPLOY_TOKEN }}
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
@@ -146,8 +144,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - run: ./.github/scripts/deploy-deb.sh "mpclipboard-server_${VERSION}_amd64.deb"
-      - run: ./.github/scripts/deploy-deb.sh "mpclipboard-client_${VERSION}_amd64.deb"
+      - uses: iliabylich/minippa@push
+        with:
+          file: mpclipboard-server_${{ inputs.version }}_amd64.deb
+          url: ${{ secrets.DEB_DEPLOY_URL }}
+      - uses: iliabylich/minippa@push
+        with:
+          file: mpclipboard-client_${{ inputs.version }}_amd64.deb
+          url: ${{ secrets.DEB_DEPLOY_URL }}
 
       - env:
           GH_TOKEN: ${{ secrets.HOMEBREW_DEPLOY_GH_TOKEN }}
