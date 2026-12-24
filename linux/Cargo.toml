@@ -29,3 +29,4 @@ assets = [
     ],
 ]
 extended-description = ""
+maintainer-scripts = "debian/"
