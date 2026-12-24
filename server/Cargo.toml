@@ -38,10 +38,7 @@ assets = [
         "usr/bin/mpclipboard-server",
         "755",
     ],
-    [
-        "debian/mpclipboard-server.service",
-        "lib/systemd/system/mpclipboard-server.service",
-        "644",
-    ],
 ]
 extended-description = ""
+maintainer-scripts = "debian/"
+systemd-units = { enable = true, start = false, restart-after-upgrade = true }
