@@ -11,12 +11,14 @@ rustls = { version = "0.23", default-features = false, features = [
     "logging",
     "std",
 ] }
-webpki-roots = "1"
 rustix = { version = "1", default-features = false, features = ["fs", "time"] }
 mini-sansio-dns = "2"
 httparse = { version = "1", default-features = false }
 log = { version = "0.4", default-features = false }
 thiserror = { version = "2", default-features = false }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+rustls-native-certs = "0.8"
 
 [dev-dependencies]
 rustix = { version = "1", default-features = false, features = ["event"] }

@@ -1,9 +1,11 @@
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use crate::tls_config::native_roots;
 use crate::{
     Output,
     config::{Config, ConfigError},
     logger::Logger,
     runtime::{Runtime, RuntimeError},
-    tls_config::tls_config,
+    tls_config::{TlsConfigError, tls_config},
 };
 use mpclipboard_shared::{Message, Store};
 use rustix::fd::{AsFd, BorrowedFd};
@@ -14,9 +16,12 @@ pub struct MPClipboard {
 }
 
 impl MPClipboard {
-    fn new(config: Config) -> Result<Self, MPClipboardError> {
+    fn new(
+        config: Config,
+        roots: impl IntoIterator<Item = impl AsRef<[u8]>>,
+    ) -> Result<Self, MPClipboardError> {
         log::info!("Running with config {config:?}");
-        let tls_config = tls_config()?;
+        let tls_config = tls_config(roots)?;
         let runtime = Runtime::new(config, tls_config)?;
 
         Ok(Self {
@@ -25,16 +30,23 @@ impl MPClipboard {
         })
     }
 
-    pub fn new_inline(url: &str, token: &str, id: &str) -> Result<Self, MPClipboardError> {
+    #[cfg(target_os = "android")]
+    pub fn new_inline_with_roots(
+        url: &str,
+        token: &str,
+        id: &str,
+        roots: impl IntoIterator<Item = impl AsRef<[u8]>>,
+    ) -> Result<Self, MPClipboardError> {
         Logger::init();
-        let config = Config::new(url, token, id)?;
-        Self::new(config)
+        let config = Config::new_inline(url, token, id)?;
+        Self::new(config, roots)
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub fn new_from_file() -> Result<Self, MPClipboardError> {
         Logger::init();
         let config = Config::new_from_file()?;
-        Self::new(config)
+        Self::new(config, native_roots())
     }
 
     pub fn read(&mut self) -> Result<Output, MPClipboardError> {
@@ -74,13 +86,7 @@ pub enum MPClipboardError {
     #[error("config error: {0}")]
     Config(#[from] ConfigError),
     #[error("TLS config error: {0}")]
-    TlsConfig(rustls::Error),
+    TlsConfig(#[from] TlsConfigError),
     #[error("runtime error: {0}")]
     Runtime(#[from] RuntimeError),
-}
-
-impl From<rustls::Error> for MPClipboardError {
-    fn from(err: rustls::Error) -> Self {
-        Self::TlsConfig(err)
-    }
 }

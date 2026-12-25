@@ -20,6 +20,17 @@ typedef enum {
 
 typedef struct mpclipboard_MPClipboard mpclipboard_MPClipboard;
 
+#if defined(__ANDROID__)
+typedef struct mpclipboard_Roots mpclipboard_Roots;
+#endif
+
+#if defined(__ANDROID__)
+typedef struct {
+  const uint8_t *ptr;
+  size_t len;
+} mpclipboard_BorrowedBytes;
+#endif
+
 typedef struct {
   const char *ptr;
   size_t len;
@@ -33,11 +44,24 @@ typedef struct {
   uint8_t text[mpclipboard_MAX_TEXT_LENGTH];
 } mpclipboard_Output;
 
-mpclipboard_MPClipboard *mpclipboard_new_inline(mpclipboard_BorrowedString url,
-                                                mpclipboard_BorrowedString token,
-                                                mpclipboard_BorrowedString id);
+#if defined(__ANDROID__)
+mpclipboard_Roots *mpclipboard_roots_new(void);
+#endif
 
+#if defined(__ANDROID__)
+void mpclipboard_roots_add(mpclipboard_Roots *roots, mpclipboard_BorrowedBytes der);
+#endif
+
+#if defined(__ANDROID__)
+mpclipboard_MPClipboard *mpclipboard_new_inline_with_roots(mpclipboard_BorrowedString url,
+                                                           mpclipboard_BorrowedString token,
+                                                           mpclipboard_BorrowedString id,
+                                                           mpclipboard_Roots *roots);
+#endif
+
+#if (defined(__gnu_linux__) || defined(__APPLE__))
 mpclipboard_MPClipboard *mpclipboard_new_from_file(void);
+#endif
 
 int32_t mpclipboard_get_fd(const mpclipboard_MPClipboard *mpclipboard);
 

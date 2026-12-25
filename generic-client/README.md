@@ -10,6 +10,8 @@ id = "my-laptop"                    # any name of this device, up to 20 bytes, s
 
 Each value can be overridden with `MPCLIPBOARD_URL`, `MPCLIPBOARD_TOKEN` and `MPCLIPBOARD_ID` environment variables.
 
+No root certificates are bundled. They are loaded from the OS on start (on Android the wrapper reads `AndroidCAStore` and passes them in), so restart the client to pick up changes in the system store. Creating a client fails if there are no usable roots.
+
 You can take a look at [bindings.h](/generic-client-ffi/bindings.h).
 
 ### API

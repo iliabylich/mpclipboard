@@ -47,6 +47,8 @@ public final class Output {
 public enum Connectivity { CONNECTING, CONNECTED, DISCONNECTED }
 ```
 
+Root certificates are taken from `AndroidCAStore`: both the system ones and the ones installed by the user.
+
 `url` must be `https://host:port`, `token` and `id` are up to 20 bytes each. Only one instance can be created per process.
 
 All calls must happen on one thread. Calling anything after `close()` aborts the process.

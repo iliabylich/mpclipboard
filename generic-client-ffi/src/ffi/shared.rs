@@ -16,26 +16,7 @@ macro_rules! try_or_null {
         }
     };
 }
-
-#[unsafe(no_mangle)]
-pub extern "C" fn mpclipboard_new_inline(
-    url: BorrowedString,
-    token: BorrowedString,
-    id: BorrowedString,
-) -> Option<Box<MPClipboard>> {
-    let url = try_or_null!(url.as_str());
-    let token = try_or_null!(token.as_str());
-    let id = try_or_null!(id.as_str());
-
-    let mpclipboard = try_or_null!(MPClipboard::new_inline(url, token, id));
-    Some(Box::new(mpclipboard))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn mpclipboard_new_from_file() -> Option<Box<MPClipboard>> {
-    let mpclipboard = try_or_null!(MPClipboard::new_from_file());
-    Some(Box::new(mpclipboard))
-}
+pub(crate) use try_or_null;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn mpclipboard_get_fd(mpclipboard: &MPClipboard) -> i32 {

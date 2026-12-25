@@ -17,6 +17,7 @@ pub(crate) const STORAGE_CONFIG: LoopStorageConfig = LoopStorageConfig {
     fds: FDS,
 };
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) const MAX_CONFIG_SIZE: usize = 1024;
 
 pub(crate) const FREEZE_TIME: Duration = Duration::from_secs(3);

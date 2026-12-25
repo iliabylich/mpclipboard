@@ -5,6 +5,11 @@ style = "type"
 no_includes = true
 sys_includes = ["stdint.h", "stdbool.h", "stddef.h"]
 
+[defines]
+"target_os = android" = "__ANDROID__"
+"target_os = linux" = "__gnu_linux__"
+"target_os = macos" = "__APPLE__"
+
 [enum]
 rename_variants = "QualifiedScreamingSnakeCase"
 

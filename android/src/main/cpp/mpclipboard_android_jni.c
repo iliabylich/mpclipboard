@@ -37,6 +37,22 @@ static void bytes_release(JNIEnv *env, bytes_t bytes) {
                                    JNI_ABORT);
 }
 
+static mpclipboard_Roots *new_roots(JNIEnv *env, jobjectArray array) {
+  CHECK(array != NULL, "roots argument must not be null");
+  mpclipboard_Roots *roots = mpclipboard_roots_new();
+  jsize len = (*env)->GetArrayLength(env, array);
+  for (jsize i = 0; i < len; i++) {
+    jbyteArray root = (*env)->GetObjectArrayElement(env, array, i);
+    bytes_t bytes = bytes_acquire(env, root);
+    mpclipboard_roots_add(
+        roots, (mpclipboard_BorrowedBytes){.ptr = (const uint8_t *)bytes.str.ptr,
+                                           .len = bytes.str.len});
+    bytes_release(env, bytes);
+    (*env)->DeleteLocalRef(env, root);
+  }
+  return roots;
+}
+
 static jobject new_output(JNIEnv *env, jboolean has_connectivity,
                           jint connectivity, jbyteArray text) {
   jclass output_class =
@@ -74,16 +90,17 @@ CONSTANT(connectivityDisconnected, MPCLIPBOARD_CONNECTIVITY_DISCONNECTED)
 #undef CONSTANT
 
 JNIEXPORT
-jlong JNICALL Java_dev_ibylich_mpclipboard_MPClipboard_mpclipboard_1new_1inline(
+jlong JNICALL Java_dev_ibylich_mpclipboard_MPClipboard_mpclipboard_1new_1inline_1with_1roots(
     JNIEnv *env, [[maybe_unused]] jclass clazz, jbyteArray uri,
-    jbyteArray token, jbyteArray name) {
+    jbyteArray token, jbyteArray name, jobjectArray roots) {
 
   bytes_t uri_bytes = bytes_acquire(env, uri);
   bytes_t token_bytes = bytes_acquire(env, token);
   bytes_t name_bytes = bytes_acquire(env, name);
 
   mpclipboard_MPClipboard *mpclipboard =
-      mpclipboard_new_inline(uri_bytes.str, token_bytes.str, name_bytes.str);
+      mpclipboard_new_inline_with_roots(uri_bytes.str, token_bytes.str,
+                                        name_bytes.str, new_roots(env, roots));
   bytes_release(env, uri_bytes);
   bytes_release(env, token_bytes);
   bytes_release(env, name_bytes);

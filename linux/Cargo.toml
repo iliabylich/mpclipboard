@@ -16,6 +16,7 @@ rustix = { version = "1.1", features = ["event", "net"] }
 mpclipboard-generic-client = { path = "../generic-client" }
 
 [package.metadata.deb]
+depends = "$auto, ca-certificates"
 assets = [
     [
         "target/release/mpclipboard-client",

@@ -1,6 +1,14 @@
 package dev.ibylich.mpclipboard;
 
+import android.util.Log;
+
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public final class MPClipboard implements AutoCloseable {
     static {
@@ -18,10 +26,19 @@ public final class MPClipboard implements AutoCloseable {
     }
 
     public static MPClipboard newInline(String url, String token, String id) {
-        long handle = mpclipboard_new_inline(
+        byte[][] roots;
+        try {
+            roots = trustedRoots();
+        } catch (GeneralSecurityException | IOException err) {
+            Log.e("MPClipboard", "failed to load root certificates", err);
+            return null;
+        }
+
+        long handle = mpclipboard_new_inline_with_roots(
                 url.getBytes(StandardCharsets.UTF_8),
                 token.getBytes(StandardCharsets.UTF_8),
-                id.getBytes(StandardCharsets.UTF_8));
+                id.getBytes(StandardCharsets.UTF_8),
+                roots);
         if (handle == 0) {
             return null;
         }
@@ -46,6 +63,17 @@ public final class MPClipboard implements AutoCloseable {
         handle = 0;
     }
 
+    private static byte[][] trustedRoots() throws GeneralSecurityException, IOException {
+        KeyStore store = KeyStore.getInstance("AndroidCAStore");
+        store.load(null);
+
+        List<byte[]> roots = new ArrayList<>();
+        for (String alias : Collections.list(store.aliases())) {
+            roots.add(store.getCertificate(alias).getEncoded());
+        }
+        return roots.toArray(new byte[0][]);
+    }
+
     static Connectivity connectivityFrom(int tag) {
         if (tag == CONNECTING) {
             return Connectivity.CONNECTING;
@@ -65,7 +93,7 @@ public final class MPClipboard implements AutoCloseable {
 
     private static native int connectivityDisconnected();
 
-    private static native long mpclipboard_new_inline(byte[] url, byte[] token, byte[] id);
+    private static native long mpclipboard_new_inline_with_roots(byte[] url, byte[] token, byte[] id, byte[][] roots);
 
     private static native int mpclipboard_get_fd(long handle);
 

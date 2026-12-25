@@ -1,4 +1,5 @@
 use crate::{
+    config::Config,
     constants::MAX_CONFIG_SIZE,
     toml::{Toml, TomlError},
     url::{Url, UrlParseError},
@@ -14,21 +15,7 @@ use rustix::{
     io::Errno,
 };
 
-#[derive(Debug, Clone)]
-pub(crate) struct Config {
-    pub(crate) url: Url,
-    pub(crate) token: Token,
-    pub(crate) id: ID,
-}
-
 impl Config {
-    pub(crate) fn new(url: &str, token: &str, id: &str) -> Result<Self, ConfigError> {
-        let url = Url::parse(url).map_err(ConfigUrlError::Parse)?;
-        let token = Token::new(token).map_err(ConfigTokenError::Invalid)?;
-        let id = ID::new(id).map_err(ConfigIdError::Invalid)?;
-        Ok(Self { url, token, id })
-    }
-
     pub(crate) fn new_from_file() -> Result<Self, ConfigError> {
         let mut buf = [0; MAX_CONFIG_SIZE + 1];
         let text = match open()? {

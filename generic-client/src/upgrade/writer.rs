@@ -66,11 +66,16 @@ pub(crate) enum UpgradeWriterError {
 #[cfg(test)]
 mod tests {
     use super::format_request;
-    use crate::config::Config;
+    use crate::{config::Config, url::Url};
+    use mpclipboard_shared::{ID, Token};
 
     #[test]
     fn test_request() {
-        let config = Config::new("https://localhost:8443", "sekret", "test-client").unwrap();
+        let config = Config {
+            url: Url::parse("https://localhost:8443").unwrap(),
+            token: Token::new("sekret").unwrap(),
+            id: ID::new("test-client").unwrap(),
+        };
         assert_eq!(
             format_request(&config).as_bytes(),
             b"GET / HTTP/1.1\r\n\
