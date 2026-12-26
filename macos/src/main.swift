@@ -1,12 +1,12 @@
 import Cocoa
 import ServiceManagement
-import UserNotifications
 
 let app = NSApplication.shared
 
 let mpclipboard: MPClipboard = MPClipboard()
 let clipboard: Clipboard = Clipboard()
 let tray: Tray = Tray()
+let notifications: Notifications = Notifications()
 
 func registerLoginItem() {
     let service = SMAppService.mainApp
@@ -33,22 +33,7 @@ func readMPClipboard() {
     if let text = output.text {
         clipboard.writeText(text)
         tray.pushReceived(text)
-        showNotification(text)
-    }
-}
-
-func showNotification(_ text: String) {
-    let content = UNMutableNotificationContent()
-    content.title = "MPClipboard"
-    content.body = text
-
-    let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-    Task {
-        do {
-            try await UNUserNotificationCenter.current().add(request)
-        } catch {
-            log.error("Error showing notification: \(error, privacy: .public)")
-        }
+        notifications.show(text)
     }
 }
 
@@ -59,17 +44,7 @@ ProcessInfo.processInfo.disableSuddenTermination()
 registerLoginItem()
 #endif
 
-Task {
-    do {
-        if try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) {
-            log.notice("Got permission to send notifications")
-        } else {
-            log.error("Failed to get permission to send notifications")
-        }
-    } catch {
-        log.error("Error requesting notification permission: \(error, privacy: .public)")
-    }
-}
+notifications.requestPermission()
 
 let mpclipboardSource = DispatchSource.makeReadSource(fileDescriptor: mpclipboard.fd(), queue: .main)
 mpclipboardSource.setEventHandler {
