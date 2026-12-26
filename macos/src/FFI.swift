@@ -19,7 +19,7 @@ enum Connectivity {
     }
 }
 
-struct Output {
+private struct Output {
     let connectivity: Connectivity?
     let text: String?
 
@@ -55,6 +55,7 @@ enum PushResult {
     case dropped
 }
 
+@MainActor
 final class MPClipboard {
     private let handle: OpaquePointer
 
@@ -66,11 +67,11 @@ final class MPClipboard {
         self.handle = handle
     }
 
-    deinit {
+    isolated deinit {
         mpclipboard_drop(handle)
     }
 
-    func fd() -> Int32 {
+    private func fd() -> Int32 {
         mpclipboard_get_fd(handle)
     }
 
@@ -91,7 +92,31 @@ final class MPClipboard {
         }
     }
 
-    func read() -> Output? {
+    private func read() -> Output? {
         Output.from(mpclipboard_read(handle))
+    }
+
+    func startReading(
+        onConnectivityChanged: @escaping @MainActor (Connectivity) -> Void,
+        onTextReceived: @escaping @MainActor (String) -> Void
+    ) -> DispatchSourceRead {
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd(), queue: .main)
+        source.setEventHandler { [self] in
+            MainActor.assumeIsolated {
+                guard let output = read() else {
+                    return
+                }
+
+                if let connectivity = output.connectivity {
+                    onConnectivityChanged(connectivity)
+                }
+
+                if let text = output.text {
+                    onTextReceived(text)
+                }
+            }
+        }
+        source.resume()
+        return source
     }
 }
