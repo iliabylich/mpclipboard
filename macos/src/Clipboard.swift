@@ -9,21 +9,17 @@ final class Clipboard {
         lastChangeCount = pasteboard.changeCount
     }
 
-    private func isChanged() -> Bool {
-        let newChangeCount = pasteboard.changeCount
-        if newChangeCount == lastChangeCount {
-            return false
-        }
-        lastChangeCount = newChangeCount
-        return true
-    }
-
     private func pollOnce() -> String? {
-        isChanged() ? pasteboard.string(forType: .string) : nil
+        let changeCount = pasteboard.changeCount
+        guard changeCount != lastChangeCount else {
+            return nil
+        }
+        lastChangeCount = changeCount
+        return pasteboard.string(forType: .string)
     }
 
     func startPolling(onCopy: @escaping @MainActor (String) -> Void) -> Timer {
-        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [self] _ in
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [self] _ in
             MainActor.assumeIsolated {
                 if let copiedText = pollOnce() {
                     onCopy(copiedText)

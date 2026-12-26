@@ -2,32 +2,28 @@ import Cocoa
 
 @MainActor
 final class Tray {
-    private let redImage: NSImage? = NSImage(named: "red")
-    private let greenImage: NSImage? = NSImage(named: "green")
-    private let yellowImage: NSImage? = NSImage(named: "yellow")
+    private let redImage = NSImage(resource: .red)
+    private let greenImage = NSImage(resource: .green)
+    private let yellowImage = NSImage(resource: .yellow)
 
-    private let statusItem: NSStatusItem
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let menu = NSMenu()
 
     private static let maxItemsCount = 5 // 4 clips + Quit
 
     init() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = redImage
 
-        let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
     }
 
     func setConnectivity(_ connectivity: Connectivity) {
         statusItem.button?.image =
             switch connectivity {
-            case .connected:
-                greenImage
-            case .connecting:
-                yellowImage
-            case .disconnected:
-                redImage
+            case .connected: greenImage
+            case .connecting: yellowImage
+            case .disconnected: redImage
             }
     }
 
@@ -40,16 +36,10 @@ final class Tray {
     }
 
     private func push(_ text: String) {
-        guard let menu = statusItem.menu else {
-            return
-        }
-
         while menu.items.count >= Tray.maxItemsCount {
             menu.items.remove(at: menu.items.count - 2)
         }
 
-        let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
-        item.isEnabled = false
-        menu.insertItem(item, at: 0)
+        menu.insertItem(withTitle: text, action: nil, keyEquivalent: "", at: 0)
     }
 }
