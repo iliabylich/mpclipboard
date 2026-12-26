@@ -25,7 +25,6 @@ mod output;
 mod resolve;
 mod runtime;
 mod tls_config;
-mod tls_stream;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod toml;
 mod upgrade;

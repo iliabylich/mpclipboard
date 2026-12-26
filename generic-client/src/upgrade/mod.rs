@@ -5,7 +5,7 @@ mod writer;
 pub(crate) use reader::UpgradeReader;
 pub(crate) use writer::{UpgradeWriter, UpgradeWriterError};
 
-use crate::{constants::UPGRADE_RESPONSE_BUFFER_SIZE, tls_stream::TlsError};
+use crate::{constants::UPGRADE_RESPONSE_BUFFER_SIZE, runtime::TlsError};
 use externally_driven_async_rt::io::ReadError;
 use mpclipboard_shared::UPGRADE_PROTOCOL;
 

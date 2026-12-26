@@ -1,18 +1,18 @@
 use crate::{
     constants::UPGRADE_RESPONSE_BUFFER_SIZE,
-    tls_stream::TlsReadHalf,
+    runtime::TlsReadHalf,
     upgrade::{UpgradeError, parse::parse},
 };
 use externally_driven_async_rt::io::AsyncReadExt;
 
-pub(crate) struct UpgradeReader<'s> {
-    rx: TlsReadHalf<'s>,
+pub(crate) struct UpgradeReader<'s, 'b> {
+    rx: TlsReadHalf<'s, 'b>,
     buf: [u8; UPGRADE_RESPONSE_BUFFER_SIZE],
     len: usize,
 }
 
-impl<'s> UpgradeReader<'s> {
-    pub(crate) const fn new(rx: TlsReadHalf<'s>) -> Self {
+impl<'s, 'b> UpgradeReader<'s, 'b> {
+    pub(crate) const fn new(rx: TlsReadHalf<'s, 'b>) -> Self {
         Self {
             rx,
             buf: [0; UPGRADE_RESPONSE_BUFFER_SIZE],

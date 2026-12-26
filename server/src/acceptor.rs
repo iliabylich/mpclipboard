@@ -59,11 +59,12 @@ impl Acceptor {
             let Some(pubsub) = pubsub.subscribe() else {
                 unreachable!("every reserved task has a free pubsub slot");
             };
-            drop(task.spawn(async move |ctx| {
+            task.spawn(async move |ctx| {
                 if let Err(err) = serve(&ctx, stream, token, pubsub).await {
                     log::error!("{err}");
                 }
-            }));
+            })
+            .detach();
         }
     }
 }

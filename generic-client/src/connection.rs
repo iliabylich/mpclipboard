@@ -5,15 +5,24 @@ use crate::{
     loop_state::LoopEvent,
     outbox::Outbox,
     resolve::{ResolveError, resolve},
-    runtime::{Context, TcpStream},
-    tls_stream::{TlsError, TlsStream, TlsWriteHalf},
+    runtime::{Context, TcpStream, TlsError, TlsStream, TlsWriteHalf},
     upgrade::{UpgradeError, UpgradeReader, UpgradeWriter},
 };
 use core::net::{Ipv4Addr, SocketAddr};
-use externally_driven_async_rt::{Either3, MaybeTimedOut, io::WriteError, net::NetError, select3};
+use externally_driven_async_rt::{
+    Either3, MaybeTimedOut,
+    io::WriteError,
+    net::NetError,
+    select3,
+    tls::{INCOMING_LEN, OUTGOING_LEN, PLAINTEXT_LEN},
+};
 use mpclipboard_shared::{MessageReader, MessageReaderError, MessageWriter};
 use rustix::io::Errno;
-use rustls::ClientConfig;
+use rustls::{
+    ClientConfig,
+    client::UnbufferedClientConnection,
+    pki_types::{InvalidDnsNameError, ServerName},
+};
 use std::sync::Arc;
 
 pub(crate) struct Connection {
@@ -39,7 +48,17 @@ impl Connection {
     }
 
     pub(crate) async fn run(&self) -> Result<!, ConnectionError> {
-        let tls = self.establish().await?;
+        let ip = self.resolve_ip_address().await?;
+        let tcp = self.connect(ip).await?;
+
+        let mut incoming = [0; INCOMING_LEN];
+        let mut outgoing = [0; OUTGOING_LEN];
+        let mut plaintext = [0; PLAINTEXT_LEN];
+        let mut tls = self
+            .tls_handshake(tcp, &mut incoming, &mut outgoing, &mut plaintext)
+            .await?;
+
+        self.upgrade(&mut tls).await?;
         log::info!("connected");
         if let Err(event) = self
             .ctx
@@ -48,13 +67,6 @@ impl Connection {
             log::warn!("events queue is full, dropping {event:?}");
         }
         self.serve(tls).await
-    }
-
-    async fn establish(&self) -> Result<TlsStream, ConnectionError> {
-        let ip = self.resolve_ip_address().await?;
-        let tcp = self.connect(ip).await?;
-        let tls = self.tls_handshake(tcp).await?;
-        self.upgrade(tls).await
     }
 
     async fn resolve_ip_address(&self) -> Result<Ipv4Addr, ConnectionError> {
@@ -96,25 +108,33 @@ impl Connection {
         Ok(tcp)
     }
 
-    async fn tls_handshake(&self, tcp: TcpStream) -> Result<TlsStream, ConnectionError> {
-        let host = self.config.url.host();
-        let mut tls = TlsStream::new(tcp, Arc::clone(self.tls_config), host)?;
+    async fn tls_handshake<'b>(
+        &self,
+        tcp: TcpStream,
+        incoming: &'b mut [u8],
+        outgoing: &'b mut [u8],
+        plaintext: &'b mut [u8],
+    ) -> Result<TlsStream<'b>, ConnectionError> {
+        let name = ServerName::try_from(self.config.url.host().to_string())?;
+        let conn = UnbufferedClientConnection::new(Arc::clone(self.tls_config), name)
+            .map_err(TlsError::Tls)?;
 
         let result = self
             .ctx
-            .timeout(FREEZE_TIME, tls.handshake())
+            .timeout(
+                FREEZE_TIME,
+                TlsStream::connect(tcp, conn, incoming, outgoing, plaintext),
+            )
             .await
             .unwrap_or_else(|err| unreachable!("too many timers: {err:?}"));
 
         match result {
-            MaybeTimedOut::Timeout => return Err(ConnectionError::TlsStuck),
-            MaybeTimedOut::Completed(handshake) => handshake?,
+            MaybeTimedOut::Timeout => Err(ConnectionError::TlsStuck),
+            MaybeTimedOut::Completed(tls) => Ok(tls?),
         }
-
-        Ok(tls)
     }
 
-    async fn upgrade(&self, mut tls: TlsStream) -> Result<TlsStream, ConnectionError> {
+    async fn upgrade(&self, tls: &mut TlsStream<'_>) -> Result<(), ConnectionError> {
         let (rx, tx) = tls.split();
         let upgrade = async move {
             UpgradeWriter::new(tx, self.config).write().await?;
@@ -128,14 +148,12 @@ impl Connection {
             .unwrap_or_else(|err| unreachable!("too many timers: {err:?}"));
 
         match result {
-            MaybeTimedOut::Timeout => return Err(ConnectionError::UpgradeStuck),
-            MaybeTimedOut::Completed(upgrade) => upgrade?,
+            MaybeTimedOut::Timeout => Err(ConnectionError::UpgradeStuck),
+            MaybeTimedOut::Completed(upgrade) => Ok(upgrade?),
         }
-
-        Ok(tls)
     }
 
-    async fn serve(&self, mut tls: TlsStream) -> Result<!, ConnectionError> {
+    async fn serve(&self, mut tls: TlsStream<'_>) -> Result<!, ConnectionError> {
         let ctx = &self.ctx;
         let (rx, tx) = tls.split();
         let mut reader = MessageReader::new(rx);
@@ -163,7 +181,7 @@ impl Connection {
         }
     }
 
-    fn move_message_from_outbox_to(&self, writer: &mut MessageWriter<TlsWriteHalf<'_>>) {
+    fn move_message_from_outbox_to(&self, writer: &mut MessageWriter<TlsWriteHalf<'_, '_>>) {
         if let Some(message) = self.outbox.take() {
             log::info!("sending {message:?}");
             writer.push(message);
@@ -179,6 +197,8 @@ pub(crate) enum ConnectionError {
     Connect(NetError),
     #[error("failed to enable TCP keepalive: {0}")]
     Keepalive(Errno),
+    #[error("invalid server name: {0}")]
+    InvalidServerName(#[from] InvalidDnsNameError),
     #[error(transparent)]
     Tls(#[from] TlsError),
     #[error("upgrade failed: {0}")]

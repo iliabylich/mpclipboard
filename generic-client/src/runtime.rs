@@ -11,7 +11,7 @@ use core::{
     ptr::NonNull,
     task::Poll,
 };
-use externally_driven_async_rt::EventLoopError;
+use externally_driven_async_rt::{EventLoopError, net::NetError};
 use mpclipboard_shared::Message;
 use rustix::{
     fd::{AsFd, BorrowedFd},
@@ -33,11 +33,14 @@ pub(crate) type TcpStream = externally_driven_async_rt::net::TcpStream<'static>;
 /// cbindgen:ignore
 pub(crate) type UdpSocket = externally_driven_async_rt::net::UdpSocket<'static>;
 /// cbindgen:ignore
-pub(crate) type BorrowedReadHalf<'s> =
-    externally_driven_async_rt::net::BorrowedReadHalf<'s, 'static>;
+pub(crate) type TlsStream<'b> = externally_driven_async_rt::tls::TlsStream<'b, TcpStream>;
 /// cbindgen:ignore
-pub(crate) type BorrowedWriteHalf<'s> =
-    externally_driven_async_rt::net::BorrowedWriteHalf<'s, 'static>;
+pub(crate) type TlsReadHalf<'a, 'b> = externally_driven_async_rt::tls::TlsReadHalf<'a, 'b, 'static>;
+/// cbindgen:ignore
+pub(crate) type TlsWriteHalf<'a, 'b> =
+    externally_driven_async_rt::tls::TlsWriteHalf<'a, 'b, 'static>;
+/// cbindgen:ignore
+pub(crate) type TlsError = externally_driven_async_rt::tls::TlsError<NetError>;
 
 pub(crate) struct Runtime {
     event_loop: ManuallyDrop<EventLoop>,

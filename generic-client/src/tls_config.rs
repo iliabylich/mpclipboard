@@ -1,10 +1,5 @@
-use core::time::Duration;
-use rustix::time::{ClockId, clock_gettime};
-use rustls::{
-    ClientConfig, RootCertStore,
-    pki_types::{CertificateDer, UnixTime},
-    time_provider::TimeProvider,
-};
+use externally_driven_async_rt::tls::RealtimeClock;
+use rustls::{ClientConfig, RootCertStore, pki_types::CertificateDer};
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use rustls_native_certs::CertificateResult;
 use std::sync::Arc;
@@ -49,18 +44,6 @@ fn root_cert_store(
     }
     log::info!("loaded {} root certificates", store.len());
     Ok(store)
-}
-
-#[derive(Debug)]
-struct RealtimeClock;
-
-impl TimeProvider for RealtimeClock {
-    fn current_time(&self) -> Option<UnixTime> {
-        let now = clock_gettime(ClockId::Realtime);
-        let secs = u64::try_from(now.tv_sec).ok()?;
-        let nanos = u32::try_from(now.tv_nsec).ok()?;
-        Some(UnixTime::since_unix_epoch(Duration::new(secs, nanos)))
-    }
 }
 
 #[cfg(debug_assertions)]

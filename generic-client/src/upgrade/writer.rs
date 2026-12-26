@@ -1,19 +1,19 @@
 use crate::{
     config::Config,
-    tls_stream::{TlsError, TlsWriteHalf},
+    runtime::{TlsError, TlsWriteHalf},
 };
 use core::fmt::Write;
 use externally_driven_async_rt::io::AsyncWrite;
 use mpclipboard_shared::{FormatBuffer, PROTOCOL_VERSION, UPGRADE_PROTOCOL};
 
-pub(crate) struct UpgradeWriter<'s> {
-    tx: TlsWriteHalf<'s>,
+pub(crate) struct UpgradeWriter<'s, 'b> {
+    tx: TlsWriteHalf<'s, 'b>,
     buf: FormatBuffer<1024>,
     written: usize,
 }
 
-impl<'s> UpgradeWriter<'s> {
-    pub(crate) fn new(tx: TlsWriteHalf<'s>, config: &Config) -> Self {
+impl<'s, 'b> UpgradeWriter<'s, 'b> {
+    pub(crate) fn new(tx: TlsWriteHalf<'s, 'b>, config: &Config) -> Self {
         Self {
             tx,
             buf: format_request(config),

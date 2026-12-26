@@ -4,14 +4,14 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-externally-driven-async-rt = { version = "0.7.0" }
+externally-driven-async-rt = { version = "0.8.1", features = ["tls"] }
 mpclipboard-shared = { path = "../shared" }
 rustls = { version = "0.23", default-features = false, features = [
     "aws_lc_rs",
     "logging",
     "std",
 ] }
-rustix = { version = "1", default-features = false, features = ["fs", "time"] }
+rustix = { version = "1", default-features = false, features = ["fs"] }
 mini-sansio-dns = "2"
 httparse = { version = "1", default-features = false }
 log = { version = "0.4", default-features = false }
