@@ -1,5 +1,4 @@
 import Cocoa
-import ServiceManagement
 
 let app = NSApplication.shared
 
@@ -7,18 +6,6 @@ let mpclipboard: MPClipboard = MPClipboard()
 let clipboard: Clipboard = Clipboard()
 let tray: Tray = Tray()
 let notifications: Notifications = Notifications()
-
-func registerLoginItem() {
-    let service = SMAppService.mainApp
-    guard service.status == .notRegistered else {
-        return
-    }
-    do {
-        try service.register()
-    } catch {
-        log.error("Error registering login item: \(error, privacy: .public)")
-    }
-}
 
 @MainActor
 func readMPClipboard() {
