@@ -2,7 +2,7 @@ import Cocoa
 
 @MainActor
 final class Clipboard {
-    private let pasteboard: NSPasteboard = NSPasteboard.general
+    private let pasteboard = NSPasteboard.general
     private var lastChangeCount: Int
 
     init() {

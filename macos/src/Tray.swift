@@ -8,7 +8,7 @@ final class Tray {
 
     private let statusItem: NSStatusItem
 
-    private static let maxItemsCount: Int = 5 // 4 clips + Quit
+    private static let maxItemsCount = 5 // 4 clips + Quit
 
     init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

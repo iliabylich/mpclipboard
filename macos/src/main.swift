@@ -2,10 +2,10 @@ import Cocoa
 
 let app = NSApplication.shared
 
-let mpclipboard: MPClipboard = MPClipboard()
-let clipboard: Clipboard = Clipboard()
-let tray: Tray = Tray()
-let notifications: Notifications = Notifications()
+let mpclipboard = MPClipboard()
+let clipboard = Clipboard()
+let tray = Tray()
+let notifications = Notifications()
 
 #if !DEBUG
 registerLoginItem()

@@ -2,7 +2,7 @@ import UserNotifications
 
 @MainActor
 final class Notifications {
-    private let center: UNUserNotificationCenter = UNUserNotificationCenter.current()
+    private let center = UNUserNotificationCenter.current()
 
     func requestPermission() {
         Task {
