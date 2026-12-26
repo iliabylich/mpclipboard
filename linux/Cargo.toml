@@ -15,6 +15,11 @@ rustix = { version = "1.1", features = ["event", "net"] }
 
 mpclipboard-generic-client = { path = "../generic-client" }
 
+[profile.release]
+panic = "abort"
+lto = "fat"
+codegen-units = 1
+
 [package.metadata.deb]
 depends = "$auto, ca-certificates"
 assets = [

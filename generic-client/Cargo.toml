@@ -22,8 +22,3 @@ rustls-native-certs = "0.8"
 
 [dev-dependencies]
 rustix = { version = "1", default-features = false, features = ["event"] }
-
-[profile.release]
-panic = "abort"
-lto = "fat"
-codegen-units = 1
