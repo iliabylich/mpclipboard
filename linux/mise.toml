@@ -27,7 +27,7 @@ depends = ["build:release"]
 tools = { "cargo:cargo-deb" = "latest" }
 run = [
     'cargo-deb --no-build --deb-version "{{usage.version}}" -p mpclipboard-client',
-    'mv "target/debian/mpclipboard-client_{{usage.version}}_amd64.deb" "{{usage.out}}"',
+    'mv "target/debian/mpclipboard-client_{{usage.version}}_$(dpkg --print-architecture).deb" "{{usage.out}}"',
 ]
 
 [tasks.generate]

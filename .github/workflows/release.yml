@@ -55,7 +55,14 @@ jobs:
 
   build-linux-client:
     needs: validate
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 3
     permissions:
       contents: read
@@ -65,13 +72,13 @@ jobs:
       - uses: jdx/mise-action@v5
         with:
           working_directory: ./linux
-      - run: mise //linux:release:deb --version "$VERSION" --out "$PWD/mpclipboard-client_${VERSION}_amd64.deb"
+      - run: mise //linux:release:deb --version "$VERSION" --out "$PWD/mpclipboard-client_${VERSION}_${{ matrix.arch }}.deb"
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-client-deb
-          path: mpclipboard-client_${{ inputs.version }}_amd64.deb
+          name: linux-client-${{ matrix.arch }}-deb
+          path: mpclipboard-client_${{ inputs.version }}_${{ matrix.arch }}.deb
 
   build-macos-client:
     needs: validate
@@ -152,6 +159,10 @@ jobs:
       - uses: iliabylich/minippa@push
         with:
           file: mpclipboard-client_${{ inputs.version }}_amd64.deb
+          url: ${{ secrets.DEB_DEPLOY_URL }}
+      - uses: iliabylich/minippa@push
+        with:
+          file: mpclipboard-client_${{ inputs.version }}_arm64.deb
           url: ${{ secrets.DEB_DEPLOY_URL }}
 
       - env:
