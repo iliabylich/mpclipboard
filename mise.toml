@@ -2,7 +2,6 @@ monorepo_root = true
 
 [monorepo]
 config_roots = [
-    ".github",
     "android",
     "dev-certs",
     "generic-client",
@@ -18,6 +17,7 @@ config_roots = [
 cargo-binstall = "latest"
 
 [settings]
+experimental = true
 cargo.binstall_quickinstall = true
 cargo.binstall_only = true
 
@@ -28,6 +28,7 @@ MPCLIPBOARD_TOKEN = "sekret"
 
 [task_config]
 shell = "bash -euo pipefail -c"
+includes = ["git::https://github.com/iliabylich/mise-config.git//gh-actions.toml?ref=master"]
 
 [tasks.fmt]
 depends = ["//...:cargo:fmt"]
@@ -41,8 +42,12 @@ run = "mise run --jobs 1 '//...:cargo:test'"
 [tasks.outdated]
 run = [
     "mise run --jobs 1 '//...:cargo:outdated'",
-    { task = "//.github:outdated" },
+    { task = "gh-action:outdated" },
 ]
 
 [tasks.update]
-run = ["mise run --jobs 1 '//...:cargo:update'", { task = "//.github:update" }]
+run = ["mise run --jobs 1 '//...:cargo:update'", { task = "gh-action:update" }]
+
+[tasks."gh-action:release"]
+usage = 'flag "--version <version>" required=#true help="Release version in MAJOR.MINOR.PATCH format"'
+run = 'gh workflow run release --ref master -f version="{{usage.version}}"'

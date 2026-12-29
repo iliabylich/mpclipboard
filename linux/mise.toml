@@ -1,21 +1,13 @@
 [task_config]
 shell = "bash -euo pipefail -c"
-includes = ["../.mise/rust.toml"]
+includes = ["git::https://github.com/iliabylich/mise-config.git//rust.toml?ref=master"]
 
 [env]
 MPCLIPBOARD_URL = "https://127.0.0.1:8443"
 MPCLIPBOARD_ID = "linux-client"
 
-[tasks."build:debug"]
-hide = true
-run = "cargo build"
-
-[tasks."build:release"]
-hide = true
-run = "cargo build --release"
-
 [tasks.dev]
-depends = ["build:debug"]
+depends = ["cargo:build"]
 run = "target/debug/mpclipboard-client"
 
 [tasks."release:deb"]
@@ -23,12 +15,7 @@ usage = '''
 flag "--version <version>" required=#true help="Release version in MAJOR.MINOR.PATCH format"
 flag "--out <out>" required=#true help="Absolute path to write the .deb to"
 '''
-depends = ["build:release"]
-tools = { "cargo:cargo-deb" = "latest" }
-run = [
-    'cargo-deb --no-build --deb-version "{{usage.version}}" -p mpclipboard-client',
-    'mv "target/debian/mpclipboard-client_{{usage.version}}_$(dpkg --print-architecture).deb" "{{usage.out}}"',
-]
+depends = ["cargo:deb --deb-version {{usage.version}} --output {{usage.out}}"]
 
 [tasks.generate]
 tools = { imagemagick = "latest" }

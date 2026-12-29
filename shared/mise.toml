@@ -1,3 +1,3 @@
 [task_config]
 shell = "bash -euo pipefail -c"
-includes = ["../.mise/rust.toml"]
+includes = ["git::https://github.com/iliabylich/mise-config.git//rust.toml?ref=master"]

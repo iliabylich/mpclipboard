@@ -1,20 +1,16 @@
 [task_config]
 shell = "bash -euo pipefail -c"
-includes = ["../.mise/rust.toml"]
+includes = ["git::https://github.com/iliabylich/mise-config.git//rust.toml?ref=master"]
 
 [env]
 MPCLIPBOARD_URL = "https://127.0.0.1:8443"
 MPCLIPBOARD_ID = "generic-client"
 
-[tasks."build:cli:debug"]
-hide = true
-run = "cargo build --example cli"
-
 [tasks.dev]
 usage = 'arg "<id>"'
-depends = ["build:cli:debug"]
+depends = ["cargo:build --example cli"]
 run = 'MPCLIPBOARD_ID="{{usage.id}}" target/debug/examples/cli'
 
 [tasks.valgrind]
-depends = ["build:cli:debug"]
+depends = ["cargo:build --example cli"]
 run = "valgrind --leak-check=full target/debug/examples/cli"

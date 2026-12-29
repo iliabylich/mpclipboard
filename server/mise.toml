@@ -1,21 +1,13 @@
 [task_config]
 shell = "bash -euo pipefail -c"
-includes = ["../.mise/rust.toml"]
+includes = ["git::https://github.com/iliabylich/mise-config.git//rust.toml?ref=master"]
 
 [env]
 MPCLIPBOARD_BIND_ADDRESS = "127.0.0.1:3000"
 
-[tasks."build:debug"]
-hide = true
-run = "cargo build"
-
-[tasks."build:release"]
-hide = true
-run = "cargo build --target=x86_64-unknown-linux-musl --release"
-
 [tasks.app]
 hide = true
-depends = ["build:debug"]
+depends = ["cargo:build"]
 run = "target/debug/mpclipboard-server"
 
 [tasks.caddy]
@@ -41,13 +33,8 @@ EOF
 depends = ["app", "caddy"]
 
 [tasks."release:deb"]
-depends = ["build:release"]
-tools = { "cargo:cargo-deb" = "latest" }
 usage = '''
 flag "--version <version>" required=#true help="Release version in MAJOR.MINOR.PATCH format"
 flag "--out <out>" required=#true help="Absolute path to write the .deb to"
 '''
-run = [
-	'cargo-deb --no-build --deb-version "{{usage.version}}" -p mpclipboard-server --target=x86_64-unknown-linux-musl',
-	'mv "target/debian/mpclipboard-server_{{usage.version}}_amd64.deb" "{{usage.out}}"',
-]
+depends = ["cargo:deb --target=x86_64-unknown-linux-musl --deb-version {{usage.version}} --output {{usage.out}}"]
